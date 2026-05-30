@@ -1,0 +1,24 @@
+============================================================
+HotpotQA Real Data -> Neo4j Knowledge Graph Import
+============================================================
+
+[1/4] Downloading HotpotQA from Hugging Face...
+  Source: https://huggingface.co/datasets/hotpotqa/hotpot_qa
+  Config: fullwiki, Split: train, Samples: 500
+  Downloaded 500 QA samples
+
+[2/4] Extracting entities and relationships...
+  Extracted 4925 unique entities (Wikipedia articles)
+  Extracted 740 co-occurrence relationships
+  Extracted 500 questions
+
+[3/4] Importing to Neo4j...
+  Database cleared
+  Created 4925 entity nodes
+  Created 740 relationship edges
+  Created 500 question nodes
+
+[4/4] Import complete!
+  Total nodes: 5425
+  Total relationships: 1500
+============================================================

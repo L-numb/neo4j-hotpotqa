@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Neo4j Multi-hop Query Explorer</title>
+<script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { background: #0d1117; color: #c9d1d9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; overflow: hidden; display: flex; flex-direction: column; height: 100vh; }
+.header { background: linear-gradient(135deg, #161b22 0%, #0d1117 100%); border-bottom: 1px solid #30363d; padding: 10px 24px; display: flex; justify-content: space-between; align-items: center; }
+.header-left h1 { color: #58a6ff; font-size: 18px; font-weight: 600; }
+.header-left p { color: #8b949e; font-size: 11px; margin-top: 4px; }
+.badge { background: #238636; color: #fff; padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600; }
+.search-bar { background: #161b22; border-bottom: 1px solid #30363d; padding: 8px 24px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.search-bar input { flex: 1; min-width: 250px; background: #0d1117; border: 1px solid #30363d; color: #c9d1d9; padding: 6px 10px; border-radius: 6px; font-size: 13px; outline: none; }
+.search-bar input:focus { border-color: #58a6ff; box-shadow: 0 0 0 3px rgba(88,166,255,0.15); }
+.btn { padding: 6px 12px; border: 1px solid #30363d; background: #21262d; color: #c9d1d9; border-radius: 6px; cursor: pointer; font-size: 12px; font-weight: 500; transition: all 0.15s; white-space: nowrap; }
+.btn:hover { background: #30363d; border-color: #58a6ff; color: #58a6ff; }
+.btn-primary { background: #238636; border-color: #2ea043; color: #fff; }
+.btn-primary:hover { background: #2ea043; border-color: #3fb950; }
+.btn-danger { border-color: #da3633; color: #f85149; }
+.btn-danger:hover { background: #da3633; color: #fff; }
+.preset-bar { background: #0d1117; border-bottom: 1px solid #30363d; padding: 6px 24px; display: flex; gap: 6px; flex-wrap: wrap; }
+.main-container { display: flex; flex: 1; min-height: 0; overflow: hidden; }
+.graph-area { flex: 1; position: relative; }
+#graph-canvas { width: 100%; height: 100%; background: #0d1117; }
+.side-panel { width: 300px; background: #161b22; border-left: 1px solid #30363d; overflow-y: auto; padding: 12px; }
+.panel-section { margin-bottom: 12px; }
+.panel-section h3 { color: #58a6ff; font-size: 12px; font-weight: 600; margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px solid #30363d; }
+.cypher-box { background: #0d1117; border: 1px solid #30363d; border-radius: 6px; padding: 8px; font-family: 'Consolas', 'Monaco', monospace; font-size: 11px; color: #79c0ff; white-space: pre-wrap; word-break: break-all; line-height: 1.6; }
+.result-item { background: #0d1117; border: 1px solid #30363d; border-radius: 6px; padding: 8px 10px; margin-bottom: 6px; font-size: 12px; cursor: pointer; transition: border-color 0.15s; }
+.result-item:hover { border-color: #58a6ff; }
+.result-item .label { color: #8b949e; font-size: 11px; margin-bottom: 4px; }
+.result-item .value { color: #c9d1d9; }
+.path-chain { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.path-node { background: #1f6feb33; color: #58a6ff; padding: 2px 8px; border-radius: 4px; font-size: 12px; }
+.path-arrow { color: #484f58; font-size: 12px; }
+.stats-panel { background: #161b22; border-top: 1px solid #30363d; padding: 6px 24px; flex-shrink: 0; }
+.stats-grid { display: flex; gap: 20px; flex-wrap: wrap; }
+.stat-card { flex: 1; min-width: 200px; }
+.stat-card h4 { color: #8b949e; font-size: 10px; text-transform: uppercase; margin-bottom: 4px; }
+.bar-chart { display: flex; align-items: flex-end; gap: 12px; height: 40px; }
+.bar-item { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: 1; }
+.bar { width: 100%; max-width: 60px; border-radius: 4px 4px 0 0; transition: height 0.5s ease; min-height: 2px; }
+.bar-label { font-size: 11px; color: #8b949e; text-align: center; }
+.bar-value { font-size: 11px; color: #c9d1d9; font-weight: 600; }
+.stat-numbers { display: flex; gap: 16px; margin-top: 4px; }
+.stat-num { text-align: center; }
+.stat-num .num { font-size: 16px; font-weight: 700; color: #58a6ff; }
+.stat-num .desc { font-size: 10px; color: #8b949e; }
+.loading-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: #0d1117ee; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 1000; }
+.loading-overlay.hidden { display: none; }
+.loading-spinner { width: 40px; height: 40px; border: 3px solid #30363d; border-top-color: #58a6ff; border-radius: 50%; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.loading-text { color: #58a6ff; margin-top: 16px; font-size: 14px; }
+.progress-bar { width: 300px; height: 4px; background: #30363d; border-radius: 2px; margin-top: 12px; overflow: hidden; }
+.progress-fill { height: 100%; background: #58a6ff; border-radius: 2px; width: 0; transition: width 0.3s; }
+.tooltip { position: absolute; background: #1c2128; border: 1px solid #30363d; border-radius: 8px; padding: 12px 16px; max-width: 320px; font-size: 13px; line-height: 1.5; box-shadow: 0 8px 24px rgba(0,0,0,0.4); z-index: 100; pointer-events: none; }
+.tooltip .tt-title { color: #58a6ff; font-weight: 600; margin-bottom: 6px; font-size: 14px; }
+.tooltip .tt-body { color: #c9d1d9; }
+.tooltip .tt-meta { color: #8b949e; font-size: 11px; margin-top: 6px; border-top: 1px solid #30363d; padding-top: 6px; }
+.vis-tooltip { position: absolute !important; visibility: hidden; padding: 0 !important; border: none !important; background: transparent !important; box-shadow: none !important; }
+.node-count-badge { position: absolute; top: 10px; left: 10px; background: #161b22cc; border: 1px solid #30363d; border-radius: 6px; padding: 4px 10px; font-size: 11px; color: #8b949e; z-index: 10; }
+.node-count-badge span { color: #58a6ff; font-weight: 600; }
+</style>
+</head>
+<body>
+
+<div class="loading-overlay" id="loadingOverlay">
+  <div class="loading-spinner"></div>
+  <div class="loading-text">Loading HotpotQA dataset...</div>
+  <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+</div>
+
+<div class="header">
+  <div class="header-left">
+    <h1>Neo4j Multi-hop Query Explorer</h1>
+    <p>HotpotQA Knowledge Graph - Real Dataset Visualization</p>
+  </div>
+  <div class="badge">HotpotQA</div>
+</div>
+
+<div class="search-bar">
+  <input type="text" id="searchInput" placeholder="Search entity name or question keyword..." />
+  <button class="btn btn-primary" onclick="doSearch()">Search</button>
+  <select id="hopSelect" class="btn" style="padding: 8px 12px; font-size: 13px;">
+    <option value="1">1-Hop</option>
+    <option value="2" selected>2-Hop</option>
+    <option value="3">3-Hop</option>
+  </select>
+  <button class="btn" onclick="doMultiHop()">Multi-Hop Query</button>
+  <button class="btn btn-danger" onclick="clearGraph()">Clear</button>
+</div>
+
+<div class="preset-bar">
+  <button class="btn" onclick="presetSampleQuestions()">Sample Questions</button>
+  <button class="btn" onclick="presetCooccurrence()">Co-occurrence Network</button>
+  <button class="btn" onclick="presetBridge()">Bridge Questions</button>
+  <button class="btn" onclick="presetComparison()">Comparison Questions</button>
+  <button class="btn" onclick="presetAll()">All Data</button>
+  <button class="btn" onclick="presetCommunity()" style="background: #8957e5;">Community Detection</button>
+</div>
+
+<div class="main-container">
+  <div class="graph-area">
+    <div class="node-count-badge">Nodes: <span id="nodeCount">0</span> | Edges: <span id="edgeCount">0</span></div>
+    <div id="graph-canvas"></div>
+  </div>
+  <div class="side-panel">
+    <div class="panel-section">
+      <h3>Cypher Query</h3>
+      <div class="cypher-box" id="cypherBox">// Click a preset or search to generate Cypher query</div>
+    </div>
+    <div class="panel-section">
+      <h3>Query Results</h3>
+      <div id="resultsList"></div>
+    </div>
+    <div class="panel-section">
+      <h3>Node Details</h3>
+      <div id="nodeDetails" class="cypher-box">// Click a node to see details</div>
+    </div>
+  </div>
+</div>
+
+<div class="stats-panel">
+  <div class="stats-grid">
+    <div class="stat-card">
+      <h4>Question Type Distribution</h4>
+      <div class="bar-chart" id="typeChart"></div>
+    </div>
+    <div class="stat-card">
+      <h4>Difficulty Distribution</h4>
+      <div class="bar-chart" id="levelChart"></div>
+    </div>
+    <div class="stat-card">
+      <h4>Summary</h4>
+      <div class="stat-numbers" id="summaryNumbers"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+var allEntities = {};
+var allQuestions = {};
+var entityRelations = [];
+var allStats = {};
+var network = null;
+var nodes = null;
+var edges = null;
+
+function showLoading(show) {
+  var overlay = document.getElementById('loadingOverlay');
+  if (show) {
+    overlay.classList.remove('hidden');
+  } else {
+    overlay.classList.add('hidden');
+  }
+}
+
+function updateStats(data) {
+  // Type distribution
+  var typeChart = document.getElementById('typeChart');
+  typeChart.innerHTML = '';
+  var types = data.type_distribution || {};
+  var maxType = Math.max.apply(null, Object.values(types).map(Number));
+  Object.keys(types).forEach(function(t) {
+    var pct = (types[t] / maxType) * 100;
+    var color = t === 'bridge' ? '#58a6ff' : '#f78166';
+    typeChart.innerHTML += '<div class="bar-item"><div class="bar" style="height:' + pct + '%;background:' + color + '"></div><div class="bar-label">' + t + ': ' + types[t] + '</div></div>';
+  });
+  // Level distribution
+  var levelChart = document.getElementById('levelChart');
+  levelChart.innerHTML = '';
+  var levels = data.level_distribution || {};
+  var maxLevel = Math.max.apply(null, Object.values(levels).map(Number));
+  var levelColors = { easy: '#3fb950', medium: '#d29922', hard: '#f85149' };
+  Object.keys(levels).forEach(function(l) {
+    var pct = (levels[l] / maxLevel) * 100;
+    levelChart.innerHTML += '<div class="bar-item"><div class="bar" style="height:' + pct + '%;background:' + (levelColors[l] || '#8b949e') + '"></div><div class="bar-label">' + l + ': ' + levels[l] + '</div></div>';
+  });
+  // Summary numbers
+  var summary = document.getElementById('summaryNumbers');
+  summary.innerHTML = '<div class="stat-num"><div class="num">' + data.questions + '</div><div class="desc">Questions</div></div>' +
+    '<div class="stat-num"><div class="num">' + data.entities + '</div><div class="desc">Entities</div></div>' +
+    '<div class="stat-num"><div class="num">' + data.relationships + '</div><div class="desc">Relations</div></div>';
+}
+
+async function initData() {
+  showLoading(true);
+  try {
+    const resp = await fetch('/api/stats');
+    const data = await resp.json();
+    allStats = data;
+    updateStats(data);
+    // Build entity and question lists from graph data
+    const graphResp = await fetch('/api/graph?limit=100');
+    const graphData = await graphResp.json();
+    // Build allEntities and allQuestions from graph data
+    graphData.nodes.forEach(function(n) {
+      if (n.type === 'entity') {
+        allEntities[n.label] = { title: n.label, firstSentence: '', sampleIds: [] };
+      }
+    });
+    // Fetch questions
+    const qResp = await fetch('/api/questions?limit=500');
+    const qData = await qResp.json();
+    qData.questions.forEach(function(q) {
+      allQuestions[q.id] = q;
+    });
+    // Fetch relations
+    const rResp = await fetch('/api/graph?limit=100');
+    const rData = await rResp.json();
+    rData.edges.forEach(function(e) {
+      if (e.label === 'co_occurs_in_answer') {
+        entityRelations.push({ from: e.from.replace('e_',''), to: e.to.replace('e_',''), type: 'co_occurs_in_answer' });
+      }
+    });
+    presetSampleQuestions();
+  } catch(err) {
+    console.error('Failed to load from API:', err);
+    // Fallback to local JSON
+    fetch('./hotpotqa_samples.json').then(r => r.json()).then(data => {
+      dataset = data;
+      processData(data);
+      presetSampleQuestions();
+    });
+  }
+  showLoading(false);
+}
+
+function initGraph() {
+  var container = document.getElementById('graph-canvas');
+  nodes = new vis.DataSet([]);
+  edges = new vis.DataSet([]);
+  var data = { nodes: nodes, edges: edges };
+  var options = {
+    physics: {
+      enabled: true,
+      solver: 'forceAtlas2Based',
+      forceAtlas2Based: { gravitationalConstant: -80, centralGravity: 0.005, springLength: 150, springConstant: 0.08 },
+      stabilization: { iterations: 150 }
+    },
+    nodes: { font: { color: '#ffffff', size: 14, face: 'Arial' }, borderWidth: 3, shadow: { enabled: true, color: 'rgba(0,0,0,0.5)', size: 8 }, shapeProperties: { borderDashes: false, borderRadius: 6 } },
+    edges: { color: { color: '#58a6ff', highlight: '#79c0ff', hover: '#79c0ff' }, width: 2, font: { color: '#c9d1d9', size: 10, strokeWidth: 0 }, smooth: { type: 'continuous' } },
+    interaction: { hover: true, tooltipDelay: 200, zoomView: true, dragView: true },
+    groups: {
+      entity: { shape: 'ellipse', size: 40, color: { background: '#58a6ff', border: '#79c0ff', highlight: { background: '#79c0ff', border: '#a5d6ff' }, hover: { background: '#79c0ff', border: '#a5d6ff' } }, font: { size: 13, color: '#ffffff', face: 'Arial', bold: true, multi: 'html' }, labelHighlightBold: true, margin: 15 },
+      question: { shape: 'box', size: 25, color: { background: '#3fb950', border: '#56d364', highlight: { background: '#56d364', border: '#7ee787' }, hover: { background: '#56d364', border: '#7ee787' } }, font: { size: 11, color: '#ffffff', face: 'Arial', multi: 'html' }, labelHighlightBold: true, margin: 10 }
+    }
+  };
+  network = new vis.Network(container, data, options);
+  network.on('click', function(params) {
+    if (params.nodes.length > 0) {
+      highlightNeighbors(params.nodes[0]);
+      showNodeDetails(params.nodes[0]);
+    }
+  });
+  network.on('hoverNode', function(params) {
+    showTooltip(params.node, params.event);
+  });
+  network.on('blurNode', function() {
+    hideTooltip();
+  });
+}
+
+function highlightNeighbors(nodeId) {
+  var connected = network.getConnectedNodes(nodeId);
+  connected.push(nodeId);
+  var allIds = nodes.getIds();
+  var updateArr = [];
+  allIds.forEach(function(id) {
+    var isConn = connected.indexOf(id) >= 0;
+    var nd = nodes.get(id);
+    var origColor = nd.group === 'entity' ? '#58a6ff' : '#3fb950';
+    var origBorder = nd.group === 'entity' ? '#79c0ff' : '#56d364';
+    updateArr.push({ id: id, color: { background: isConn ? origColor : '#21262d', border: isConn ? origBorder : '#30363d' }, font: { color: isConn ? '#c9d1d9' : '#484f58' } });
+  });
+  nodes.update(updateArr);
+}
+
+function showNodeDetails(nodeId) {
+  var nd = nodes.get(nodeId);
+  var box = document.getElementById('nodeDetails');
+  if (!nd) return;
+  if (nd.group === 'entity') {
+    var info = allEntities[nd.label];
+    box.textContent = '';
+    box.innerHTML = '<span style="color:#58a6ff">Entity:</span> ' + escapeHtml(nd.label) + '\n<span style="color:#8b949e">Type:</span> Wikipedia Article\n<span style="color:#8b949e">Connections:</span> ' + (network.getConnectedNodes(nodeId).length) + (info && info.firstSentence ? '\n<span style="color:#8b949e">First sentence:</span> ' + escapeHtml(info.firstSentence) : '');
+  } else {
+    box.textContent = '';
+    box.innerHTML = '<span style="color:#3fb950">Question:</span> ' + escapeHtml(nd.question || nd.label) + '\n<span style="color:#8b949e">Answer:</span> ' + escapeHtml(nd.answer || '') + '\n<span style="color:#8b949e">Type:</span> ' + escapeHtml(nd.qtype || '') + '\n<span style="color:#8b949e">Level:</span> ' + escapeHtml(nd.qlevel || '');
+  }
+}
+
+var tooltipEl = null;
+function showTooltip(nodeId, event) {
+  hideTooltip();
+  var nd = nodes.get(nodeId);
+  if (!nd) return;
+  tooltipEl = document.createElement('div');
+  tooltipEl.className = 'tooltip';
+  if (nd.group === 'entity') {
+    var info = allEntities[nd.label];
+    tooltipEl.innerHTML = '<div class="tt-title">' + escapeHtml(nd.label) + '</div><div class="tt-body">' + (info && info.firstSentence ? escapeHtml(info.firstSentence) : 'Wikipedia Article Entity') + '</div><div class="tt-meta">Type: Entity | Connections: ' + network.getConnectedNodes(nodeId).length + '</div>';
+  } else {
+    tooltipEl.innerHTML = '<div class="tt-title">' + escapeHtml(nd.question || nd.label) + '</div><div class="tt-body"><strong>Answer:</strong> ' + escapeHtml(nd.answer || '') + '</div><div class="tt-meta">Type: ' + escapeHtml(nd.qtype || '') + ' | Level: ' + escapeHtml(nd.qlevel || '') + '</div>';
+  }
+  document.body.appendChild(tooltipEl);
+  tooltipEl.style.left = event.pageX + 15 + 'px';
+  tooltipEl.style.top = event.pageY + 15 + 'px';
+}
+function hideTooltip() {
+  if (tooltipEl) { tooltipEl.remove(); tooltipEl = null; }
+}
+
+function escapeHtml(str) {
+  if (!str) return '';
+  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function buildGraphNodesAndEdges(nodeList, edgeList) {
+  nodes.clear();
+  edges.clear();
+  nodeList.forEach(function(n) { nodes.add(n); });
+  edgeList.forEach(function(e) { edges.add(e); });
+  updateCounts();
+}
+
+function updateCounts() {
+  document.getElementById('nodeCount').textContent = nodes.length;
+  document.getElementById('edgeCount').textContent = edges.length;
+}
+
+function setCypher(text) {
+  document.getElementById('cypherBox').textContent = text;
+}
+
+function clearResults() {
+  document.getElementById('resultsList').innerHTML = '';
+}
+
+function addResult(label, value, extra) {
+  var div = document.createElement('div');
+  div.className = 'result-item';
+  var html = '<div class="label">' + escapeHtml(label) + '</div><div class="value">' + escapeHtml(value) + '</div>';
+  if (extra) html += extra;
+  div.innerHTML = html;
+  document.getElementById('resultsList').appendChild(div);
+}
+
+function addPathResult(label, pathNodes) {
+  var div = document.createElement('div');
+  div.className = 'result-item';
+  var html = '<div class="label">' + escapeHtml(label) + '</div><div class="path-chain">';
+  pathNodes.forEach(function(n, i) {
+    if (i > 0) html += '<span class="path-arrow">\u2192</span>';
+    html += '<span class="path-node">' + escapeHtml(n) + '</span>';
+  });
+  html += '</div>';
+  div.innerHTML = html;
+  document.getElementById('resultsList').appendChild(div);
+}
+
+async function doSearch() {
+  var keyword = document.getElementById('searchInput').value.trim();
+  if (!keyword) return;
+  setCypher('MATCH (n)\nWHERE n.title CONTAINS "' + keyword + '"\n  OR n.question CONTAINS "' + keyword + '"\nRETURN n LIMIT 100');
+  clearResults();
+  try {
+    const resp = await fetch('/api/search?q=' + encodeURIComponent(keyword));
+    const data = await resp.json();
+    addResult('Search Keyword', keyword);
+    addResult('Matched Entities', data.entities.length.toString());
+    addResult('Matched Questions', data.questions.length.toString());
+    var graphNodes = [];
+    var graphEdges = [];
+    data.entities.forEach(function(e) {
+      graphNodes.push({ id: 'e_' + e.title, label: e.title, type: 'entity' });
+    });
+    data.questions.forEach(function(q) {
+      graphNodes.push({ id: 'q_' + q.id, label: q.question.substring(0, 60) + '...', type: 'question' });
+    });
+    buildGraphNodesAndEdges(graphNodes, graphEdges);
+  } catch(err) {
+    addResult('Error', err.message);
+  }
+}
+
+async function doMultiHop() {
+  var keyword = document.getElementById('searchInput').value.trim();
+  if (!keyword) return;
+  var hops = document.getElementById('hopSelect').value;
+  setCypher('MATCH path=(a:Entity)-[*1..' + hops + ']->(b:Entity)\nWHERE a.title CONTAINS "' + keyword + '"\nRETURN path LIMIT 50');
+  clearResults();
+  try {
+    const resp = await fetch('/api/multihop?q=' + encodeURIComponent(keyword) + '&hops=' + hops);
+    const data = await resp.json();
+    addResult(hops + '-Hop Query from', keyword);
+    addResult('Starting Entities', data.start_entities.length.toString());
+    addResult('Paths Found', data.paths.length.toString());
+    var graphNodes = [];
+    var graphEdges = [];
+    var nodeSet = {};
+    data.paths.forEach(function(p, idx) {
+      var nodes = p.nodes || [];
+      var rels = p.relationships || [];
+      nodes.forEach(function(n, i) {
+        if (!nodeSet[n]) { graphNodes.push({ id: 'e_' + n, label: n, type: 'entity' }); nodeSet[n] = true; }
+      });
+      for (var i = 0; i < nodes.length - 1; i++) {
+        graphEdges.push({ from: 'e_' + nodes[i], to: 'e_' + nodes[i+1], label: 'hop' + (i+1) });
+      }
+      addPathResult('Path ' + (idx+1), nodes.join(' -> '));
+    });
+    buildGraphNodesAndEdges(graphNodes, graphEdges);
+  } catch(err) {
+    addResult('Error', err.message);
+  }
+}
+
+function clearGraph() {
+  document.getElementById('searchInput').value = '';
+  nodes.clear();
+  edges.clear();
+  updateCounts();
+  setCypher('// Graph cleared');
+  clearResults();
+  document.getElementById('nodeDetails').textContent = '// Click a node to see details';
+}
+
+async function presetSampleQuestions() {
+  setCypher('MATCH (q:Question)\nWITH q ORDER BY rand() LIMIT 5\nMATCH (q)-[:ASKS_ABOUT]->(e:Entity)\nRETURN q, e');
+  clearResults();
+  try {
+    const resp = await fetch('/api/questions?limit=5');
+    const data = await resp.json();
+    addResult('Sample Questions', '5 random questions selected');
+    var graphNodes = [];
+    var graphEdges = [];
+    data.questions.forEach(function(q) {
+      graphNodes.push({ id: 'q_' + q.id, label: q.question.substring(0, 60) + '...', type: 'question' });
+      addResult('Q: ' + q.question, 'A: ' + q.answer + ' (' + q.type + ')');
+    });
+    // Fetch ASKS_ABOUT edges for these questions
+    const graphResp = await fetch('/api/graph?limit=100');
+    const graphData = await graphResp.json();
+    var qIds = data.questions.map(function(q) { return q.id; });
+    graphData.edges.forEach(function(e) {
+      if (e.label === 'ASKS_ABOUT' && qIds.indexOf(e.from.replace('q_','')) >= 0) {
+        graphEdges.push(e);
+        var targetNode = graphData.nodes.find(function(n) { return n.id === e.to; });
+        if (targetNode && !graphNodes.find(function(n) { return n.id === targetNode.id; })) {
+          graphNodes.push(targetNode);
+        }
+      }
+    });
+    buildGraphNodesAndEdges(graphNodes, graphEdges);
+  } catch(err) {
+    addResult('Error', err.message);
+  }
+}
+
+async function presetCooccurrence() {
+  setCypher('MATCH (e1:Entity)-[r:co_occurs_in_answer]->(e2:Entity)\nRETURN e1, r, e2\nLIMIT 80');
+  clearResults();
+  try {
+    const resp = await fetch('/api/graph?limit=100');
+    const data = await resp.json();
+    var coEdges = data.edges.filter(function(e) { return e.label === 'co_occurs_in_answer'; });
+    addResult('Co-occurrence Network', coEdges.length + ' entity pairs');
+    var graphNodes = [];
+    var graphEdges = [];
+    var nodeSet = {};
+    coEdges.slice(0, 15).forEach(function(e) {
+      addResult('Co-occurrence', e.from.replace('e_','') + ' <-> ' + e.to.replace('e_',''));
+    });
+    data.nodes.forEach(function(n) {
+      if (!nodeSet[n.id]) { graphNodes.push(n); nodeSet[n.id] = true; }
+    });
+    data.edges.forEach(function(e) { graphEdges.push(e); });
+    buildGraphNodesAndEdges(graphNodes, graphEdges);
+  } catch(err) {
+    addResult('Error', err.message);
+  }
+}
+
+async function presetBridge() {
+  setCypher('MATCH (q:Question {type: "bridge"})-[:ASKS_ABOUT]->(e:Entity)\nRETURN q, e\nLIMIT 30');
+  clearResults();
+  try {
+    const resp = await fetch('/api/questions?type=bridge&limit=30');
+    const data = await resp.json();
+    addResult('Bridge Questions', data.questions.length + ' total, showing 30');
+    var graphNodes = [];
+    var graphEdges = [];
+    data.questions.slice(0, 10).forEach(function(q) {
+      graphNodes.push({ id: 'q_' + q.id, label: q.question.substring(0, 60) + '...', type: 'question' });
+      addResult('Bridge Q', q.question + ' -> ' + q.answer);
+    });
+    // Fetch related entities
+    const graphResp = await fetch('/api/graph?limit=100');
+    const graphData = await graphResp.json();
+    var qIds = data.questions.map(function(q) { return q.id; });
+    graphData.edges.forEach(function(e) {
+      if (e.label === 'ASKS_ABOUT' && qIds.indexOf(e.from.replace('q_','')) >= 0) {
+        graphEdges.push(e);
+        var targetNode = graphData.nodes.find(function(n) { return n.id === e.to; });
+        if (targetNode && !graphNodes.find(function(n) { return n.id === targetNode.id; })) {
+          graphNodes.push(targetNode);
+        }
+      }
+    });
+    buildGraphNodesAndEdges(graphNodes, graphEdges);
+  } catch(err) {
+    addResult('Error', err.message);
+  }
+}
+
+async function presetComparison() {
+  setCypher('MATCH (q:Question {type: "comparison"})-[:ASKS_ABOUT]->(e:Entity)\nRETURN q, e\nLIMIT 30');
+  clearResults();
+  try {
+    const resp = await fetch('/api/questions?type=comparison&limit=30');
+    const data = await resp.json();
+    addResult('Comparison Questions', data.questions.length + ' total, showing 30');
+    var graphNodes = [];
+    var graphEdges = [];
+    data.questions.slice(0, 10).forEach(function(q) {
+      graphNodes.push({ id: 'q_' + q.id, label: q.question.substring(0, 60) + '...', type: 'question' });
+      addResult('Comparison Q', q.question + ' -> ' + q.answer);
+    });
+    // Fetch related entities
+    const graphResp = await fetch('/api/graph?limit=100');
+    const graphData = await graphResp.json();
+    var qIds = data.questions.map(function(q) { return q.id; });
+    graphData.edges.forEach(function(e) {
+      if (e.label === 'ASKS_ABOUT' && qIds.indexOf(e.from.replace('q_','')) >= 0) {
+        graphEdges.push(e);
+        var targetNode = graphData.nodes.find(function(n) { return n.id === e.to; });
+        if (targetNode && !graphNodes.find(function(n) { return n.id === targetNode.id; })) {
+          graphNodes.push(targetNode);
+        }
+      }
+    });
+    buildGraphNodesAndEdges(graphNodes, graphEdges);
+  } catch(err) {
+    addResult('Error', err.message);
+  }
+}
+
+async function presetAll() {
+  setCypher('MATCH (n)\nRETURN n\nLIMIT 150');
+  clearResults();
+  try {
+    const resp = await fetch('/api/graph?limit=100');
+    const data = await resp.json();
+    addResult('All Data', 'Showing up to 100 entities and 50 questions');
+    var entities = data.nodes.filter(function(n) { return n.type === 'entity'; });
+    var questions = data.nodes.filter(function(n) { return n.type === 'question'; });
+    addResult('Total Entities', entities.length.toString());
+    addResult('Total Questions', questions.length.toString());
+    addResult('Total Relations', data.edges.length.toString());
+    buildGraphNodesAndEdges(data.nodes, data.edges);
+  } catch(err) {
+    addResult('Error', err.message);
+  }
+}
+
+// Community colors for Louvain clustering
+var communityColors = ['#58a6ff', '#3fb950', '#f78166', '#d29922', '#8957e5'];
+
+async function presetCommunity() {
+  setCypher('// Louvain Community Detection (Blondel et al., 2008)\n// Phase 1: Maximize modularity by moving nodes between communities\n// Phase 2: Aggregate communities into super-nodes\n// Modularity Q = Sum[e_ii - a_i^2]');
+  clearResults();
+  try {
+    const resp = await fetch('/api/community');
+    const data = await resp.json();
+    addResult('Algorithm', data.algorithm);
+    addResult('Modularity Q', data.modularity.toString() + ' (higher = better community structure)');
+    addResult('Total Communities', data.num_communities.toString());
+    addResult('Nodes Analyzed', data.num_nodes.toString());
+    addResult('Edges Analyzed', data.num_edges.toString());
+    // Show top 10 largest communities
+    var sortedComms = Object.entries(data.stats).sort(function(a,b) { return b[1] - a[1]; });
+    sortedComms.slice(0, 10).forEach(function(c) {
+      addResult('Community ' + c[0], c[1] + ' entities');
+    });
+    
+    // Build graph with community colors
+    var graphNodes = [];
+    var graphEdges = [];
+    var nodeSet = {};
+    
+    data.communities.forEach(function(c) {
+      var color = communityColors[c.community % communityColors.length];
+      if (!nodeSet[c.entity]) {
+        graphNodes.push({ 
+          id: 'e_' + c.entity, 
+          label: c.entity, 
+          type: 'entity',
+          color: { background: color, border: color }
+        });
+        nodeSet[c.entity] = true;
+      }
+      // Add edges to neighbors
+      c.neighbors.forEach(function(neighbor) {
+        if (!nodeSet[neighbor]) {
+          graphNodes.push({ 
+            id: 'e_' + neighbor, 
+            label: neighbor, 
+            type: 'entity',
+            color: { background: color, border: color }
+          });
+          nodeSet[neighbor] = true;
+        }
+        graphEdges.push({ from: 'e_' + c.entity, to: 'e_' + neighbor, label: 'RELATION' });
+      });
+    });
+    
+    buildGraphNodesAndEdges(graphNodes, graphEdges);
+  } catch(err) {
+    addResult('Error', err.message);
+  }
+}
+
+document.getElementById('searchInput').addEventListener('keydown', function(e) {
+  if (e.key === 'Enter') doSearch();
+});
+
+initGraph();
+initData();
+</script>
+</body>
+</html>

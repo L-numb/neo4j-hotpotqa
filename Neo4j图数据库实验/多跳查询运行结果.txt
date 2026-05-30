@@ -1,0 +1,87 @@
+=== 1. Database Overview ===
+  Entity nodes: 4925
+  Question nodes: 500
+  Relationships: 1500
+
+=== 2. Sample Questions with Entities ===
+  Q: Which magazine was started first Arthur's Magazine or First for Women?...
+  A: Arthur's Magazine (type: comparison)
+  Entities: Arthur's Magazine, First for Women
+
+  Q: The Oberoi family is part of a hotel company that has a head office in what city...
+  A: Delhi (type: bridge)
+  Entities: Oberoi family, The Oberoi Group
+
+  Q: Musician and satirist Allie Goertz wrote a song about the "The Simpsons" charact...
+  A: President Richard Nixon (type: bridge)
+  Entities: Allie Goertz, Milhouse Van Houten
+
+  Q:  What nationality was James Henry Miller's wife?...
+  A: American (type: bridge)
+  Entities: Peggy Seeger, Ewan MacColl
+
+  Q: Cadmium Chloride is slightly soluble in this chemical, it is also called what?...
+  A: alcohol (type: bridge)
+  Entities: Ethanol, Cadmium chloride
+
+=== 3. 1-hop: Co-occurring entities ===
+  Arthur's Magazine --[co_occurs_in_answer]--> First for Women
+  Oberoi family --[co_occurs_in_answer]--> The Oberoi Group
+  Allie Goertz --[co_occurs_in_answer]--> Milhouse Van Houten
+  Peggy Seeger --[co_occurs_in_answer]--> Ewan MacColl
+  Cadmium chloride --[co_occurs_in_answer]--> Ethanol
+  Jonathan Stark (tennis) --[co_occurs_in_answer]--> Henri Leconte
+  Indogrammodes --[co_occurs_in_answer]--> India
+  Global Fighting Championship --[co_occurs_in_answer]--> Badr Hari
+  House of Anubis --[co_occurs_in_answer]--> Het Huis Anubis
+  2013 Liqui Moly Bathurst 12 Hour --[co_occurs_in_answer]--> Mount Panorama Circuit
+
+=== 4. 2-hop Multi-hop Query ===
+
+=== 5. Question -> Entity -> Entity (Multi-hop Reasoning) ===
+  Q: Which magazine was started first Arthur's Magazine or First...
+  A: Arthur's Magazine
+  Path: Question -> Arthur's Magazine -> First for Women
+
+  Q: The Oberoi family is part of a hotel company that has a head...
+  A: Delhi
+  Path: Question -> Oberoi family -> The Oberoi Group
+
+  Q: Musician and satirist Allie Goertz wrote a song about the "T...
+  A: President Richard Nixon
+  Path: Question -> Allie Goertz -> Milhouse Van Houten
+
+  Q:  What nationality was James Henry Miller's wife?...
+  A: American
+  Path: Question -> Peggy Seeger -> Ewan MacColl
+
+  Q: Cadmium Chloride is slightly soluble in this chemical, it is...
+  A: alcohol
+  Path: Question -> Cadmium chloride -> Ethanol
+
+=== 6. Search: Find entity by keyword ===
+  First for Women
+    First for Women is a woman's magazine published by Bauer Media Group in the USA....
+  List of magazines in Malaysia
+    The first women's magazine was published in Malaysia in 1932....
+  Jane (magazine)
+    Jane was an American magazine created to appeal to the women who grew up reading "Sassy Magazine"; J...
+  Rabotnitsa
+    Rabotnitsa (Russian: Работница ; English: The Woman Worker ) is a women's journal, published in the ...
+  Be Love
+    Be Love is a Japanese manga magazine targeting women published by Kodansha....
+
+=== 7. Clustering: Relationship type distribution ===
+  ASKS_ABOUT: 1000
+  co_occurs_in_answer: 500
+
+=== 8. Question type distribution ===
+  bridge: 404
+  comparison: 96
+
+=== 9. Difficulty distribution ===
+  medium: 314
+  easy: 101
+  hard: 85
+
+Done!
